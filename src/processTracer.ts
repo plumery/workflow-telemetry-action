@@ -27,7 +27,8 @@ async function getProcessTracerBinaryName(): Promise<string | null> {
         return PROC_TRACER_BINARY_NAME_UBUNTU_20
       }
 
-      if (majorVersion === 22) {
+      // The Ubuntu 22 build also runs on newer releases (e.g. 24.04)
+      if (majorVersion >= 22) {
         logger.info(`Using ${PROC_TRACER_BINARY_NAME_UBUNTU_22}`)
         return PROC_TRACER_BINARY_NAME_UBUNTU_22
       }
