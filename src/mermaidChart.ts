@@ -1,6 +1,3 @@
-// Renders metric series as Mermaid `xychart-beta` line charts.
-// Pure module (no @actions/* imports) so it can be unit tested from lib/.
-
 export const DEFAULT_MAX_POINTS = 100
 
 export interface ChartPoint {
@@ -24,7 +21,6 @@ export interface LineChartOptions {
   readonly maxPoints?: number
 }
 
-// Reduces a series to at most `maxPoints` values by averaging consecutive buckets.
 export function downsample(
   values: number[],
   maxPoints: number = DEFAULT_MAX_POINTS
@@ -49,7 +45,6 @@ function quote(text: string): string {
   return `"${text.replace(/"/g, "'")}"`
 }
 
-// Returns a fenced Mermaid block plus a legend line, or null when any series is empty.
 export function renderLineChart(options: LineChartOptions): string | null {
   const { series } = options
   if (!series.length || series.some(s => !s.points.length)) {

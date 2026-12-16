@@ -1,15 +1,14 @@
-// Stops tcpdump and lists queried DNS names and outbound TCP destinations.
 const { execSync } = require('child_process')
 const fs = require('fs')
 
 const pcap = '/tmp/egress-audit.pcap'
 const forbidden = /globadge|stepsecurity|thundra|foresight/i
-// Hosts the runner, GitHub API and Ubuntu mirrors use; anything else is listed separately.
-const expected =
-  /(^|\.)(github\.com|githubusercontent\.com|githubapp\.com|ghcr\.io|blob\.core\.windows\.net|actions\.githubusercontent\.com|windows\.net|azure\.com|microsoft\.com|ubuntu\.com|canonical\.com|launchpad\.net|azureedge\.net|trafficmanager\.net|cloudapp\.net)\.?$/i
+const expectedGitHubAzureUbuntuHosts =
+  /(^|\.)(github\.com|githubusercontent\.com|githubapp\.com|ghcr\.io|windows\.net|azure\.com|microsoft\.com|ubuntu\.com|canonical\.com|launchpad\.net|azureedge\.net|trafficmanager\.net|cloudapp\.net)\.?$/i
 
-execSync(`sudo pkill -INT -f "tcpdump -i any -nn -U -w ${pcap}" || true`)
-execSync('sleep 2')
+const pid = Number(process.env.STATE_pid)
+execSync(`sudo kill -INT ${pid} || true`)
+execSync(`for i in $(seq 50); do ps -p ${pid} >/dev/null || break; sleep 0.1; done`)
 const text = execSync(`sudo tcpdump -nn -r ${pcap} 2>/dev/null || true`, {
   maxBuffer: 64 * 1024 * 1024
 }).toString()
@@ -24,7 +23,7 @@ for (const line of text.split('\n')) {
 }
 
 const sorted = m => [...m.entries()].sort((a, b) => b[1] - a[1])
-const unexpected = sorted(names).filter(([n]) => !expected.test(n))
+const unexpected = sorted(names).filter(([n]) => !expectedGitHubAzureUbuntuHosts.test(n))
 const bad = sorted(names).filter(([n]) => forbidden.test(n))
 
 const out = [

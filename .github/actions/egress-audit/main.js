@@ -1,5 +1,5 @@
-// Starts tcpdump in the background. Place this step BEFORE the action under test:
-// post steps run in reverse order, so this post runs after the tested action's post.
+// Place this step BEFORE the action under test: post steps run in reverse order,
+// so this post runs after the tested action's post.
 const { spawn } = require('child_process')
 const fs = require('fs')
 

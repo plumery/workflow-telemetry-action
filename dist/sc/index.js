@@ -37011,12 +37011,9 @@ exports.error = error;
 
 "use strict";
 
-// Renders metric series as Mermaid `xychart-beta` line charts.
-// Pure module (no @actions/* imports) so it can be unit tested from lib/.
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.renderLineChart = exports.downsample = exports.DEFAULT_MAX_POINTS = void 0;
 exports.DEFAULT_MAX_POINTS = 100;
-// Reduces a series to at most `maxPoints` values by averaging consecutive buckets.
 function downsample(values, maxPoints = exports.DEFAULT_MAX_POINTS) {
     if (values.length <= maxPoints) {
         return values.slice();
@@ -37036,7 +37033,6 @@ function round(value) {
 function quote(text) {
     return `"${text.replace(/"/g, "'")}"`;
 }
-// Returns a fenced Mermaid block plus a legend line, or null when any series is empty.
 function renderLineChart(options) {
     const { series } = options;
     if (!series.length || series.some(s => !s.points.length)) {
@@ -37145,9 +37141,7 @@ function triggerStatCollect() {
 }
 function reportWorkflowMetrics() {
     return __awaiter(this, void 0, void 0, function* () {
-        // Kept for drop-in compatibility: `save_charts` toggles the Mermaid metric charts.
-        const saveCharts = core.getInput('save_charts', { required: false }) !== 'false';
-        if (!saveCharts) {
+        if (core.getInput('save_charts', { required: false }) === 'false') {
             return '';
         }
         const { userLoadX, systemLoadX } = yield getCPUStats();

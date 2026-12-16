@@ -39,10 +39,7 @@ async function triggerStatCollect(): Promise<void> {
 }
 
 async function reportWorkflowMetrics(): Promise<string> {
-  // Kept for drop-in compatibility: `save_charts` toggles the Mermaid metric charts.
-  const saveCharts: boolean =
-    core.getInput('save_charts', { required: false }) !== 'false'
-  if (!saveCharts) {
+  if (core.getInput('save_charts', { required: false }) === 'false') {
     return ''
   }
 
