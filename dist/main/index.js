@@ -37281,59 +37281,14 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-const core = __importStar(__nccwpck_require__(2186));
 const stepTracer = __importStar(__nccwpck_require__(377));
 const statCollector = __importStar(__nccwpck_require__(6451));
 const processTracer = __importStar(__nccwpck_require__(6160));
 const logger = __importStar(__nccwpck_require__(4636));
-const fs_1 = __importDefault(__nccwpck_require__(7147));
-const axios_1 = __importStar(__nccwpck_require__(8757));
-function validateSubscription() {
-    var _a, _b;
-    return __awaiter(this, void 0, void 0, function* () {
-        const eventPath = process.env.GITHUB_EVENT_PATH;
-        let repoPrivate;
-        if (eventPath && fs_1.default.existsSync(eventPath)) {
-            const eventData = JSON.parse(fs_1.default.readFileSync(eventPath, 'utf8'));
-            repoPrivate = (_a = eventData === null || eventData === void 0 ? void 0 : eventData.repository) === null || _a === void 0 ? void 0 : _a.private;
-        }
-        const upstream = 'catchpoint/workflow-telemetry-action';
-        const action = process.env.GITHUB_ACTION_REPOSITORY;
-        const docsUrl = 'https://docs.stepsecurity.io/actions/stepsecurity-maintained-actions';
-        core.info('');
-        core.info('\u001b[1;36mStepSecurity Maintained Action\u001b[0m');
-        core.info(`Secure drop-in replacement for ${upstream}`);
-        if (repoPrivate === false)
-            core.info('\u001b[32m\u2713 Free for public repositories\u001b[0m');
-        core.info(`\u001b[36mLearn more:\u001b[0m ${docsUrl}`);
-        core.info('');
-        if (repoPrivate === false)
-            return;
-        const serverUrl = process.env.GITHUB_SERVER_URL || 'https://github.com';
-        const body = { action: action || '' };
-        if (serverUrl !== 'https://github.com')
-            body.ghes_server = serverUrl;
-        try {
-            yield axios_1.default.post(`https://agent.api.stepsecurity.io/v1/github/${process.env.GITHUB_REPOSITORY}/actions/maintained-actions-subscription`, body, { timeout: 3000 });
-        }
-        catch (error) {
-            if ((0, axios_1.isAxiosError)(error) && ((_b = error.response) === null || _b === void 0 ? void 0 : _b.status) === 403) {
-                core.error(`\u001b[1;31mThis action requires a StepSecurity subscription for private repositories.\u001b[0m`);
-                core.error(`\u001b[31mLearn how to enable a subscription: ${docsUrl}\u001b[0m`);
-                process.exit(1);
-            }
-            core.info('Timeout or API not reachable. Continuing to next step.');
-        }
-    });
-}
 function run() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
-            yield validateSubscription();
             logger.info(`Initializing ...`);
             // Start step tracer
             yield stepTracer.start();
@@ -37349,6 +37304,79 @@ function run() {
     });
 }
 run();
+
+
+/***/ }),
+
+/***/ 3872:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+// Renders metric series as Mermaid `xychart-beta` line charts.
+// Pure module (no @actions/* imports) so it can be unit tested from lib/.
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.renderLineChart = exports.downsample = exports.DEFAULT_MAX_POINTS = void 0;
+exports.DEFAULT_MAX_POINTS = 100;
+// Reduces a series to at most `maxPoints` values by averaging consecutive buckets.
+function downsample(values, maxPoints = exports.DEFAULT_MAX_POINTS) {
+    if (values.length <= maxPoints) {
+        return values.slice();
+    }
+    const bucketSize = Math.ceil(values.length / maxPoints);
+    const result = [];
+    for (let i = 0; i < values.length; i += bucketSize) {
+        const bucket = values.slice(i, i + bucketSize);
+        result.push(bucket.reduce((sum, v) => sum + v, 0) / bucket.length);
+    }
+    return result;
+}
+exports.downsample = downsample;
+function round(value) {
+    return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+}
+function quote(text) {
+    return `"${text.replace(/"/g, "'")}"`;
+}
+// Returns a fenced Mermaid block plus a legend line, or null when any series is empty.
+function renderLineChart(options) {
+    const { series } = options;
+    if (!series.length || series.some(s => !s.points.length)) {
+        return null;
+    }
+    const length = Math.min(...series.map(s => s.points.length));
+    const aligned = series.map(s => s.points.slice(0, length));
+    const maxPoints = options.maxPoints || exports.DEFAULT_MAX_POINTS;
+    const startTime = aligned[0][0].x;
+    const endTime = aligned[0][length - 1].x;
+    const spanSec = Math.max((endTime - startTime) / 1000, 0);
+    const useMinutes = spanSec >= 120;
+    const xMax = round(useMinutes ? spanSec / 60 : spanSec) || 1;
+    const xLabel = useMinutes ? 'Time (min)' : 'Time (s)';
+    const lines = aligned.map(points => downsample(points.map(p => p.y), maxPoints).map(round));
+    const yMin = options.yMin !== undefined ? options.yMin : 0;
+    let yMax = options.yMax;
+    if (yMax === undefined) {
+        const peak = Math.max(...lines.map(l => Math.max(...l)));
+        yMax = peak > 0 ? Math.ceil(peak * 1.1) : 1;
+    }
+    const palette = series.map(s => s.color).join(',');
+    const chart = [
+        '```mermaid',
+        `%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "${palette}"}}}}%%`,
+        'xychart-beta',
+        `  title ${quote(options.title)}`,
+        `  x-axis ${quote(xLabel)} 0 --> ${xMax}`,
+        `  y-axis ${quote(options.yLabel)} ${yMin} --> ${yMax}`,
+        ...lines.map(l => `  line [${l.join(', ')}]`),
+        '```',
+        '',
+        `Legend: ${series.map(s => `${s.label} (${s.colorName})`).join(', ')}`,
+        ''
+    ];
+    return chart.join('\n');
+}
+exports.renderLineChart = renderLineChart;
 
 
 /***/ }),
@@ -37609,7 +37637,8 @@ function getProcessTracerBinaryName() {
                     logger.info(`Using ${PROC_TRACER_BINARY_NAME_UBUNTU_20}`);
                     return PROC_TRACER_BINARY_NAME_UBUNTU_20;
                 }
-                if (majorVersion === 22) {
+                // The Ubuntu 22 build also runs on newer releases (e.g. 24.04)
+                if (majorVersion >= 22) {
                     logger.info(`Using ${PROC_TRACER_BINARY_NAME_UBUNTU_22}`);
                     return PROC_TRACER_BINARY_NAME_UBUNTU_22;
                 }
@@ -37843,9 +37872,14 @@ const path_1 = __importDefault(__nccwpck_require__(1017));
 const axios_1 = __importDefault(__nccwpck_require__(8757));
 const core = __importStar(__nccwpck_require__(2186));
 const logger = __importStar(__nccwpck_require__(4636));
+const mermaidChart_1 = __nccwpck_require__(3872);
 const STAT_SERVER_PORT = 7777;
-const BLACK = '#000000';
-const WHITE = '#FFFFFF';
+const RED = { color: '#e41a1c', colorName: 'red' };
+const ORANGE = { color: '#ff7f00', colorName: 'orange' };
+const BLUE = { color: '#377eb8', colorName: 'blue' };
+const GREEN = { color: '#4daf4a', colorName: 'green' };
+const BROWN = { color: '#be4d25', colorName: 'brown' };
+const PURPLE = { color: '#6c25be', colorName: 'purple' };
 function triggerStatCollect() {
     return __awaiter(this, void 0, void 0, function* () {
         logger.debug('Triggering stat collect ...');
@@ -37857,152 +37891,79 @@ function triggerStatCollect() {
 }
 function reportWorkflowMetrics() {
     return __awaiter(this, void 0, void 0, function* () {
-        const saveCharts = core.getInput('save_charts', { required: false }) === 'true';
-        const theme = core.getInput('theme', { required: false });
-        let axisColor = BLACK;
-        switch (theme) {
-            case 'light':
-                axisColor = BLACK;
-                break;
-            case 'dark':
-                axisColor = WHITE;
-                break;
-            default:
-                core.warning(`Invalid theme: ${theme}`);
+        // Kept for drop-in compatibility: `save_charts` toggles the Mermaid metric charts.
+        const saveCharts = core.getInput('save_charts', { required: false }) !== 'false';
+        if (!saveCharts) {
+            return '';
         }
         const { userLoadX, systemLoadX } = yield getCPUStats();
         const { activeMemoryX, availableMemoryX } = yield getMemoryStats();
         const { networkReadX, networkWriteX } = yield getNetworkStats();
         const { diskReadX, diskWriteX } = yield getDiskStats();
         const { diskAvailableX, diskUsedX } = yield getDiskSizeStats();
-        const cpuLoad = saveCharts &&
-            userLoadX &&
-            userLoadX.length &&
-            systemLoadX &&
-            systemLoadX.length
-            ? yield getStackedAreaGraph({
-                label: 'CPU Load (%)',
-                axisColor,
-                areas: [
-                    {
-                        label: 'User Load',
-                        color: '#e41a1c99',
-                        points: userLoadX
-                    },
-                    {
-                        label: 'System Load',
-                        color: '#ff7f0099',
-                        points: systemLoadX
-                    }
-                ]
-            })
-            : null;
-        const memoryUsage = saveCharts &&
-            activeMemoryX &&
-            activeMemoryX.length &&
-            availableMemoryX &&
-            availableMemoryX.length
-            ? yield getStackedAreaGraph({
-                label: 'Memory Usage (MB)',
-                axisColor,
-                areas: [
-                    {
-                        label: 'Used',
-                        color: '#377eb899',
-                        points: activeMemoryX
-                    },
-                    {
-                        label: 'Free',
-                        color: '#4daf4a99',
-                        points: availableMemoryX
-                    }
-                ]
-            })
-            : null;
-        const networkIORead = saveCharts && networkReadX && networkReadX.length
-            ? yield getLineGraph({
-                label: 'Network I/O Read (MB)',
-                axisColor,
-                line: {
-                    label: 'Read',
-                    color: '#be4d25',
-                    points: networkReadX
-                }
-            })
-            : null;
-        const networkIOWrite = saveCharts && networkWriteX && networkWriteX.length
-            ? yield getLineGraph({
-                label: 'Network I/O Write (MB)',
-                axisColor,
-                line: {
-                    label: 'Write',
-                    color: '#6c25be',
-                    points: networkWriteX
-                }
-            })
-            : null;
-        const diskIORead = saveCharts && diskReadX && diskReadX.length
-            ? yield getLineGraph({
-                label: 'Disk I/O Read (MB)',
-                axisColor,
-                line: {
-                    label: 'Read',
-                    color: '#be4d25',
-                    points: diskReadX
-                }
-            })
-            : null;
-        const diskIOWrite = saveCharts && diskWriteX && diskWriteX.length
-            ? yield getLineGraph({
-                label: 'Disk I/O Write (MB)',
-                axisColor,
-                line: {
-                    label: 'Write',
-                    color: '#6c25be',
-                    points: diskWriteX
-                }
-            })
-            : null;
-        const diskSizeUsage = saveCharts &&
-            diskUsedX &&
-            diskUsedX.length &&
-            diskAvailableX &&
-            diskAvailableX.length
-            ? yield getStackedAreaGraph({
-                label: 'Disk Usage (MB)',
-                axisColor,
-                areas: [
-                    {
-                        label: 'Used',
-                        color: '#377eb899',
-                        points: diskUsedX
-                    },
-                    {
-                        label: 'Free',
-                        color: '#4daf4a99',
-                        points: diskAvailableX
-                    }
-                ]
-            })
-            : null;
+        const sections = [
+            [
+                '### CPU Metrics',
+                (0, mermaidChart_1.renderLineChart)({
+                    title: 'CPU Load (%)',
+                    yLabel: 'Load (%)',
+                    yMax: 100,
+                    series: [
+                        Object.assign(Object.assign({ label: 'User' }, RED), { points: userLoadX }),
+                        Object.assign(Object.assign({ label: 'System' }, ORANGE), { points: systemLoadX })
+                    ]
+                })
+            ],
+            [
+                '### Memory Metrics',
+                (0, mermaidChart_1.renderLineChart)({
+                    title: 'Memory Usage (MB)',
+                    yLabel: 'MB',
+                    series: [
+                        Object.assign(Object.assign({ label: 'Used' }, BLUE), { points: activeMemoryX }),
+                        Object.assign(Object.assign({ label: 'Free' }, GREEN), { points: availableMemoryX })
+                    ]
+                })
+            ],
+            [
+                '### Network I/O Metrics',
+                (0, mermaidChart_1.renderLineChart)({
+                    title: 'Network I/O (MB per sample)',
+                    yLabel: 'MB',
+                    series: [
+                        Object.assign(Object.assign({ label: 'Read' }, BROWN), { points: networkReadX }),
+                        Object.assign(Object.assign({ label: 'Write' }, PURPLE), { points: networkWriteX })
+                    ]
+                })
+            ],
+            [
+                '### Disk I/O Metrics',
+                (0, mermaidChart_1.renderLineChart)({
+                    title: 'Disk I/O (MB per sample)',
+                    yLabel: 'MB',
+                    series: [
+                        Object.assign(Object.assign({ label: 'Read' }, BROWN), { points: diskReadX }),
+                        Object.assign(Object.assign({ label: 'Write' }, PURPLE), { points: diskWriteX })
+                    ]
+                })
+            ],
+            [
+                '### Disk Size Metrics',
+                (0, mermaidChart_1.renderLineChart)({
+                    title: 'Disk Usage (MB)',
+                    yLabel: 'MB',
+                    series: [
+                        Object.assign(Object.assign({ label: 'Used' }, BLUE), { points: diskUsedX }),
+                        Object.assign(Object.assign({ label: 'Free' }, GREEN), { points: diskAvailableX })
+                    ]
+                })
+            ]
+        ];
         const postContentItems = [];
-        if (cpuLoad) {
-            postContentItems.push('### CPU Metrics', `![${cpuLoad.id}](${cpuLoad.url})`, '');
-        }
-        if (memoryUsage) {
-            postContentItems.push('### Memory Metrics', `![${memoryUsage.id}](${memoryUsage.url})`, '');
-        }
-        if ((networkIORead && networkIOWrite) || (diskIORead && diskIOWrite)) {
-            postContentItems.push('### IO Metrics', '|               | Read      | Write     |', '|---            |---        |---        |');
-        }
-        if (networkIORead && networkIOWrite) {
-            postContentItems.push(`| Network I/O   | ![${networkIORead.id}](${networkIORead.url})        | ![${networkIOWrite.id}](${networkIOWrite.url})        |`);
-        }
-        if (diskIORead && diskIOWrite) {
-            postContentItems.push(`| Disk I/O      | ![${diskIORead.id}](${diskIORead.url})              | ![${diskIOWrite.id}](${diskIOWrite.url})              |`);
-        }
-        if (diskSizeUsage) {
-            postContentItems.push('### Disk Size Metrics', `![${diskSizeUsage.id}](${diskSizeUsage.url})`, '');
+        for (const [heading, chart] of sections) {
+            if (chart) {
+                postContentItems.push(heading, '', chart);
+            }
         }
         return postContentItems.join('\n');
     });
@@ -38121,64 +38082,6 @@ function getDiskSizeStats() {
             });
         });
         return { diskAvailableX, diskUsedX };
-    });
-}
-function getLineGraph(options) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const payload = {
-            options: {
-                width: 1000,
-                height: 500,
-                xAxis: {
-                    label: 'Time'
-                },
-                yAxis: {
-                    label: options.label
-                },
-                timeTicks: {
-                    unit: 'auto'
-                }
-            },
-            lines: [options.line]
-        };
-        let response = null;
-        try {
-            response = yield axios_1.default.put('https://api.globadge.com/v1/chartgen/line/time', payload);
-        }
-        catch (error) {
-            logger.error(error);
-            logger.error(`getLineGraph ${JSON.stringify(payload)}`);
-        }
-        return response === null || response === void 0 ? void 0 : response.data;
-    });
-}
-function getStackedAreaGraph(options) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const payload = {
-            options: {
-                width: 1000,
-                height: 500,
-                xAxis: {
-                    label: 'Time'
-                },
-                yAxis: {
-                    label: options.label
-                },
-                timeTicks: {
-                    unit: 'auto'
-                }
-            },
-            areas: options.areas
-        };
-        let response = null;
-        try {
-            response = yield axios_1.default.put('https://api.globadge.com/v1/chartgen/stacked-area/time', payload);
-        }
-        catch (error) {
-            logger.error(error);
-            logger.error(`getStackedAreaGraph ${JSON.stringify(payload)}`);
-        }
-        return response === null || response === void 0 ? void 0 : response.data;
     });
 }
 ///////////////////////////
