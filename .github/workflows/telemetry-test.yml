@@ -7,6 +7,7 @@ on:
 permissions:
   actions: read
   contents: read
+  pull-requests: write # the report is also posted as a PR comment so it can be read via the API
 
 jobs:
   load:
@@ -25,7 +26,7 @@ jobs:
         uses: ./
         with:
           metric_frequency: 2
-          comment_on_pr: false
+          comment_on_pr: true
 
       - name: CPU, memory and disk load (60 s)
         run: stress-ng --cpu 2 --vm 1 --vm-bytes 1G --hdd 1 --hdd-bytes 512M --timeout 60s --metrics-brief
