@@ -1,4 +1,5 @@
 import { ChildProcess, spawn, exec } from 'child_process'
+import fs from 'fs'
 import path from 'path'
 import * as core from '@actions/core'
 import si from 'systeminformation'
@@ -9,6 +10,7 @@ import * as logger from './logger'
 
 const PROC_TRACER_PID_KEY = 'PROC_TRACER_PID'
 const PROC_TRACER_OUTPUT_FILE_NAME = 'proc-trace.out'
+const PROC_TRACER_ERROR_FILE_NAME = 'proc-trace.err'
 const PROC_TRACER_BINARY_NAME_UBUNTU_20: string = 'proc_tracer_ubuntu-20'
 const PROC_TRACER_BINARY_NAME_UBUNTU_22: string = 'proc_tracer_ubuntu-22'
 const DEFAULT_PROC_TRACE_CHART_MAX_COUNT = 100
@@ -87,7 +89,18 @@ export async function start(): Promise<boolean> {
         ],
         {
           detached: true,
-          stdio: 'ignore',
+          stdio: [
+            'ignore',
+            'ignore',
+            fs.openSync(
+              path.join(
+                __dirname,
+                '../proc-tracer',
+                PROC_TRACER_ERROR_FILE_NAME
+              ),
+              'w'
+            )
+          ],
           env: {
             ...process.env
           }
@@ -193,6 +206,26 @@ export async function report(
         traceSystemProcesses: procTraceSysEnable
       }
     )
+
+    if (!completedCommands.length) {
+      const errorFilePath = path.join(
+        __dirname,
+        '../proc-tracer',
+        PROC_TRACER_ERROR_FILE_NAME
+      )
+      const tracerErrors = fs.existsSync(errorFilePath)
+        ? fs.readFileSync(errorFilePath, 'utf8').trim()
+        : ''
+      logger.info(
+        `Process tracer recorded no processes. Tracer output: ${tracerErrors || '(none)'}`
+      )
+      return [
+        '',
+        '### Process Trace',
+        '',
+        'No processes were recorded. The process tracer may not support this runner kernel; see the action log.'
+      ].join('\n')
+    }
 
     ///////////////////////////////////////////////////////////////////////////
 

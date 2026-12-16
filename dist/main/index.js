@@ -37609,6 +37609,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.report = exports.finish = exports.start = void 0;
 const child_process_1 = __nccwpck_require__(2081);
+const fs_1 = __importDefault(__nccwpck_require__(7147));
 const path_1 = __importDefault(__nccwpck_require__(1017));
 const core = __importStar(__nccwpck_require__(2186));
 const systeminformation_1 = __importDefault(__nccwpck_require__(4147));
@@ -37617,6 +37618,7 @@ const procTraceParser_1 = __nccwpck_require__(9576);
 const logger = __importStar(__nccwpck_require__(4636));
 const PROC_TRACER_PID_KEY = 'PROC_TRACER_PID';
 const PROC_TRACER_OUTPUT_FILE_NAME = 'proc-trace.out';
+const PROC_TRACER_ERROR_FILE_NAME = 'proc-trace.err';
 const PROC_TRACER_BINARY_NAME_UBUNTU_20 = 'proc_tracer_ubuntu-20';
 const PROC_TRACER_BINARY_NAME_UBUNTU_22 = 'proc_tracer_ubuntu-22';
 const DEFAULT_PROC_TRACE_CHART_MAX_COUNT = 100;
@@ -37678,7 +37680,11 @@ function start() {
                     procTraceOutFilePath
                 ], {
                     detached: true,
-                    stdio: 'ignore',
+                    stdio: [
+                        'ignore',
+                        'ignore',
+                        fs_1.default.openSync(path_1.default.join(__dirname, '../proc-tracer', PROC_TRACER_ERROR_FILE_NAME), 'w')
+                    ],
                     env: Object.assign({}, process.env)
                 });
                 child.unref();
@@ -37750,6 +37756,19 @@ function report(currentJob) {
                 minDuration: procTraceMinDuration,
                 traceSystemProcesses: procTraceSysEnable
             });
+            if (!completedCommands.length) {
+                const errorFilePath = path_1.default.join(__dirname, '../proc-tracer', PROC_TRACER_ERROR_FILE_NAME);
+                const tracerErrors = fs_1.default.existsSync(errorFilePath)
+                    ? fs_1.default.readFileSync(errorFilePath, 'utf8').trim()
+                    : '';
+                logger.info(`Process tracer recorded no processes. Tracer output: ${tracerErrors || '(none)'}`);
+                return [
+                    '',
+                    '### Process Trace',
+                    '',
+                    'No processes were recorded. The process tracer may not support this runner kernel; see the action log.'
+                ].join('\n');
+            }
             ///////////////////////////////////////////////////////////////////////////
             let chartContent = '';
             if (procTraceChartShow) {

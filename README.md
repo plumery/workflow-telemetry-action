@@ -20,6 +20,8 @@ Collected metrics:
 
 Each metric chart is a Mermaid `xychart-beta` line chart. Each series is reduced to at most 100 points by averaging consecutive samples, which keeps long jobs within Mermaid's size limits. The x-axis shows the time since the first sample, in seconds or minutes.
 
+The process trace needs the bundled eBPF tracer to load on the runner's kernel. It does not load on Ubuntu 26.04 / kernel 7.0 runners (`libbpf: failed to find valid kernel BTF`); there the report shows a short note instead of the chart.
+
 The process trace shows each process's name, start time, duration, finish time and exit status (failures in red). The optional process trace table also lists the id, parent id, user id, exit code, file name and arguments.
 
 ### Example output
@@ -98,6 +100,6 @@ Changes from the step-security version:
 - Replaced the chart images rendered by `api.globadge.com` with Mermaid `xychart-beta` line charts in the job summary. Metric data no longer leaves GitHub.
 - Added disk usage to the charts, and limited each chart to about 100 points per series.
 - `save_charts` now turns the Mermaid metric charts on or off. `theme` no longer has any effect.
-- Process tracing now also runs on Ubuntu 24.04 (`ubuntu-latest`), using the Ubuntu 22 tracer build.
+- The process tracer now also starts on Ubuntu releases newer than 22.04, using the Ubuntu 22 tracer build. When it records nothing (for example because the bundled eBPF tracer cannot load on the runner's kernel), the report says so and the tracer's error output goes to the action log.
 - Removed the StepSecurity release, audit, cherry-pick, review and scorecard workflows, and the `harden-runner` steps.
 - Added unit tests for the chart rendering and a self-test workflow that runs the action under load.
