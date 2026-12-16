@@ -1,0 +1,37 @@
+name: telemetry-test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install stress-ng
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq stress-ng
+
+      # Must come before the action under test so its post step runs last.
+      - name: Start egress audit
+        uses: ./.github/actions/egress-audit
+
+      - name: Collect Workflow Telemetry
+        uses: ./
+        with:
+          metric_frequency: 2
+          comment_on_pr: false
+
+      - name: CPU, memory and disk load (60 s)
+        run: stress-ng --cpu 2 --vm 1 --vm-bytes 1G --hdd 1 --hdd-bytes 512M --timeout 60s --metrics-brief
+
+      - name: Short commands for the process trace
+        run: |
+          for i in 1 2 3; do sleep 1; ls -la > /dev/null; done
+          dd if=/dev/zero of=/tmp/blob bs=1M count=512 conv=fdatasync
+          rm /tmp/blob

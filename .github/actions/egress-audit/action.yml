@@ -1,0 +1,6 @@
+name: "Egress audit"
+description: "Test helper: records DNS queries and outbound TCP connections from this step until the end of the job."
+runs:
+  using: "node24"
+  main: main.js
+  post: post.js

@@ -2,4 +2,4 @@
 
 ## Reporting a Vulnerability
 
-Please report security vulnerabilities to security@stepsecurity.io
+Report vulnerabilities privately through this repository's GitHub security advisories (Security tab > Report a vulnerability).
