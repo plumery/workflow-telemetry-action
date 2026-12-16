@@ -20,7 +20,7 @@ Collected metrics:
 
 Each metric chart is a Mermaid `xychart-beta` line chart. Each series is reduced to at most 100 points by averaging consecutive samples, which keeps long jobs within Mermaid's size limits. The x-axis shows the time since the first sample, in seconds or minutes.
 
-The process trace needs the bundled eBPF tracer to load on the runner's kernel. It does not load on Ubuntu 26.04 / kernel 7.0 runners (`libbpf: failed to find valid kernel BTF`); there the report shows a short note instead of the chart.
+The process trace needs the bundled eBPF tracer to load on the runner's kernel. The bundled tracer (a prebuilt 2022 binary) does not load on current GitHub-hosted runners: on both `ubuntu-24.04` and `ubuntu-latest` (Ubuntu 26.04, kernel 7.0) it fails with `libbpf: failed to find valid kernel BTF`. The report then shows a short note instead of the chart, and the metric charts and step trace are unaffected. Restoring the process trace needs the tracer rebuilt against a current libbpf.
 
 The process trace shows each process's name, start time, duration, finish time and exit status (failures in red). The optional process trace table also lists the id, parent id, user id, exit code, file name and arguments.
 
