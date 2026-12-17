@@ -2,7 +2,7 @@
   "name": "workflow-telemetry-action",
   "version": "2.0.0",
   "private": false,
-  "description": "Github action to collect metrics (CPU, memory, I/O, etc ...) from your workflows to help you debug and optimize your CI/CD pipeline",
+  "description": "GitHub Action that collects runner metrics (CPU, memory, I/O) and process traces and charts them in the job summary with Mermaid",
   "main": "lib/main.js",
   "scripts": {
     "build": "tsc",
@@ -14,12 +14,12 @@
     "package:statCollector": "ncc build --source-map src/statCollector.ts --out dist/sc",
     "package:statCollectorWorker": "ncc build --source-map src/statCollectorWorker.ts --out dist/scw",
     "package": "npm run package:main && npm run package:post && npm run package:statCollector && npm run package:statCollectorWorker",
-    "test": "echo \"Warn: no test specified\" && exit 0",
+    "test": "npm run build && node --test tests/*.test.js",
     "all": "npm run format-check && npm run lint && npm run build && npm run package && npm test"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/step-security/workflow-telemetry-action.git"
+    "url": "git+https://github.com/plumery/workflow-telemetry-action.git"
   },
   "keywords": [
     "monitoring",
@@ -30,8 +30,8 @@
     "workflow",
     "ci-cd"
   ],
-  "author": "step-security",
-  "license": "MIT",
+  "author": "plumery",
+  "license": "Apache-2.0",
   "dependencies": {
     "@actions/core": "^2.0.0",
     "@actions/github": "^8.0.0",

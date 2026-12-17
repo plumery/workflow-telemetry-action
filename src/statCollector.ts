@@ -6,8 +6,6 @@ import {
   CPUStats,
   DiskSizeStats,
   DiskStats,
-  GraphResponse,
-  LineGraphOptions,
   MemoryStats,
   NetworkStats,
   ProcessedCPUStats,
@@ -16,16 +14,19 @@ import {
   ProcessedMemoryStats,
   ProcessedNetworkStats,
   ProcessedStats,
-  StackedAreaGraphOptions,
   WorkflowJobType
 } from './interfaces'
 import * as logger from './logger'
-import { log } from 'console'
+import { renderLineChart } from './mermaidChart'
 
 const STAT_SERVER_PORT = 7777
 
-const BLACK = '#000000'
-const WHITE = '#FFFFFF'
+const RED = { color: '#e41a1c', colorName: 'red' }
+const ORANGE = { color: '#ff7f00', colorName: 'orange' }
+const BLUE = { color: '#377eb8', colorName: 'blue' }
+const GREEN = { color: '#4daf4a', colorName: 'green' }
+const BROWN = { color: '#be4d25', colorName: 'brown' }
+const PURPLE = { color: '#6c25be', colorName: 'purple' }
 
 async function triggerStatCollect(): Promise<void> {
   logger.debug('Triggering stat collect ...')
@@ -38,19 +39,8 @@ async function triggerStatCollect(): Promise<void> {
 }
 
 async function reportWorkflowMetrics(): Promise<string> {
-  const saveCharts: boolean =
-    core.getInput('save_charts', { required: false }) === 'true'
-  const theme: string = core.getInput('theme', { required: false })
-  let axisColor = BLACK
-  switch (theme) {
-    case 'light':
-      axisColor = BLACK
-      break
-    case 'dark':
-      axisColor = WHITE
-      break
-    default:
-      core.warning(`Invalid theme: ${theme}`)
+  if (core.getInput('save_charts', { required: false }) === 'false') {
+    return ''
   }
 
   const { userLoadX, systemLoadX } = await getCPUStats()
@@ -59,170 +49,71 @@ async function reportWorkflowMetrics(): Promise<string> {
   const { diskReadX, diskWriteX } = await getDiskStats()
   const { diskAvailableX, diskUsedX } = await getDiskSizeStats()
 
-  const cpuLoad =
-    saveCharts &&
-    userLoadX &&
-    userLoadX.length &&
-    systemLoadX &&
-    systemLoadX.length
-      ? await getStackedAreaGraph({
-          label: 'CPU Load (%)',
-          axisColor,
-          areas: [
-            {
-              label: 'User Load',
-              color: '#e41a1c99',
-              points: userLoadX
-            },
-            {
-              label: 'System Load',
-              color: '#ff7f0099',
-              points: systemLoadX
-            }
-          ]
-        })
-      : null
-
-  const memoryUsage =
-    saveCharts &&
-    activeMemoryX &&
-    activeMemoryX.length &&
-    availableMemoryX &&
-    availableMemoryX.length
-      ? await getStackedAreaGraph({
-          label: 'Memory Usage (MB)',
-          axisColor,
-          areas: [
-            {
-              label: 'Used',
-              color: '#377eb899',
-              points: activeMemoryX
-            },
-            {
-              label: 'Free',
-              color: '#4daf4a99',
-              points: availableMemoryX
-            }
-          ]
-        })
-      : null
-
-  const networkIORead =
-    saveCharts && networkReadX && networkReadX.length
-      ? await getLineGraph({
-          label: 'Network I/O Read (MB)',
-          axisColor,
-          line: {
-            label: 'Read',
-            color: '#be4d25',
-            points: networkReadX
-          }
-        })
-      : null
-
-  const networkIOWrite =
-    saveCharts && networkWriteX && networkWriteX.length
-      ? await getLineGraph({
-          label: 'Network I/O Write (MB)',
-          axisColor,
-          line: {
-            label: 'Write',
-            color: '#6c25be',
-            points: networkWriteX
-          }
-        })
-      : null
-
-  const diskIORead =
-    saveCharts && diskReadX && diskReadX.length
-      ? await getLineGraph({
-          label: 'Disk I/O Read (MB)',
-          axisColor,
-          line: {
-            label: 'Read',
-            color: '#be4d25',
-            points: diskReadX
-          }
-        })
-      : null
-
-  const diskIOWrite =
-    saveCharts && diskWriteX && diskWriteX.length
-      ? await getLineGraph({
-          label: 'Disk I/O Write (MB)',
-          axisColor,
-          line: {
-            label: 'Write',
-            color: '#6c25be',
-            points: diskWriteX
-          }
-        })
-      : null
-
-  const diskSizeUsage =
-    saveCharts &&
-    diskUsedX &&
-    diskUsedX.length &&
-    diskAvailableX &&
-    diskAvailableX.length
-      ? await getStackedAreaGraph({
-          label: 'Disk Usage (MB)',
-          axisColor,
-          areas: [
-            {
-              label: 'Used',
-              color: '#377eb899',
-              points: diskUsedX
-            },
-            {
-              label: 'Free',
-              color: '#4daf4a99',
-              points: diskAvailableX
-            }
-          ]
-        })
-      : null
+  const sections: [string, string | null][] = [
+    [
+      '### CPU Metrics',
+      renderLineChart({
+        title: 'CPU Load (%)',
+        yLabel: 'Load (%)',
+        yMax: 100,
+        series: [
+          { label: 'User', ...RED, points: userLoadX },
+          { label: 'System', ...ORANGE, points: systemLoadX }
+        ]
+      })
+    ],
+    [
+      '### Memory Metrics',
+      renderLineChart({
+        title: 'Memory Usage (MB)',
+        yLabel: 'MB',
+        series: [
+          { label: 'Used', ...BLUE, points: activeMemoryX },
+          { label: 'Free', ...GREEN, points: availableMemoryX }
+        ]
+      })
+    ],
+    [
+      '### Network I/O Metrics',
+      renderLineChart({
+        title: 'Network I/O (MB per sample)',
+        yLabel: 'MB',
+        series: [
+          { label: 'Read', ...BROWN, points: networkReadX },
+          { label: 'Write', ...PURPLE, points: networkWriteX }
+        ]
+      })
+    ],
+    [
+      '### Disk I/O Metrics',
+      renderLineChart({
+        title: 'Disk I/O (MB per sample)',
+        yLabel: 'MB',
+        series: [
+          { label: 'Read', ...BROWN, points: diskReadX },
+          { label: 'Write', ...PURPLE, points: diskWriteX }
+        ]
+      })
+    ],
+    [
+      '### Disk Size Metrics',
+      renderLineChart({
+        title: 'Disk Usage (MB)',
+        yLabel: 'MB',
+        series: [
+          { label: 'Used', ...BLUE, points: diskUsedX },
+          { label: 'Free', ...GREEN, points: diskAvailableX }
+        ]
+      })
+    ]
+  ]
 
   const postContentItems: string[] = []
-  if (cpuLoad) {
-    postContentItems.push(
-      '### CPU Metrics',
-      `![${cpuLoad.id}](${cpuLoad.url})`,
-      ''
-    )
+  for (const [heading, chart] of sections) {
+    if (chart) {
+      postContentItems.push(heading, '', chart)
+    }
   }
-  if (memoryUsage) {
-    postContentItems.push(
-      '### Memory Metrics',
-      `![${memoryUsage.id}](${memoryUsage.url})`,
-      ''
-    )
-  }
-  if ((networkIORead && networkIOWrite) || (diskIORead && diskIOWrite)) {
-    postContentItems.push(
-      '### IO Metrics',
-      '|               | Read      | Write     |',
-      '|---            |---        |---        |'
-    )
-  }
-  if (networkIORead && networkIOWrite) {
-    postContentItems.push(
-      `| Network I/O   | ![${networkIORead.id}](${networkIORead.url})        | ![${networkIOWrite.id}](${networkIOWrite.url})        |`
-    )
-  }
-  if (diskIORead && diskIOWrite) {
-    postContentItems.push(
-      `| Disk I/O      | ![${diskIORead.id}](${diskIORead.url})              | ![${diskIOWrite.id}](${diskIOWrite.url})              |`
-    )
-  }
-  if (diskSizeUsage) {
-    postContentItems.push(
-      '### Disk Size Metrics',
-      `![${diskSizeUsage.id}](${diskSizeUsage.url})`,
-      ''
-    )
-  }
-
   return postContentItems.join('\n')
 }
 
@@ -364,71 +255,6 @@ async function getDiskSizeStats(): Promise<ProcessedDiskSizeStats> {
   })
 
   return { diskAvailableX, diskUsedX }
-}
-
-async function getLineGraph(options: LineGraphOptions): Promise<GraphResponse> {
-  const payload = {
-    options: {
-      width: 1000,
-      height: 500,
-      xAxis: {
-        label: 'Time'
-      },
-      yAxis: {
-        label: options.label
-      },
-      timeTicks: {
-        unit: 'auto'
-      }
-    },
-    lines: [options.line]
-  }
-
-  let response = null
-  try {
-    response = await axios.put(
-      'https://api.globadge.com/v1/chartgen/line/time',
-      payload
-    )
-  } catch (error: any) {
-    logger.error(error)
-    logger.error(`getLineGraph ${JSON.stringify(payload)}`)
-  }
-
-  return response?.data
-}
-
-async function getStackedAreaGraph(
-  options: StackedAreaGraphOptions
-): Promise<GraphResponse> {
-  const payload = {
-    options: {
-      width: 1000,
-      height: 500,
-      xAxis: {
-        label: 'Time'
-      },
-      yAxis: {
-        label: options.label
-      },
-      timeTicks: {
-        unit: 'auto'
-      }
-    },
-    areas: options.areas
-  }
-
-  let response = null
-  try {
-    response = await axios.put(
-      'https://api.globadge.com/v1/chartgen/stacked-area/time',
-      payload
-    )
-  } catch (error: any) {
-    logger.error(error)
-    logger.error(`getStackedAreaGraph ${JSON.stringify(payload)}`)
-  }
-  return response?.data
 }
 
 ///////////////////////////

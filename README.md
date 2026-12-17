@@ -1,79 +1,105 @@
-[![StepSecurity Maintained Action](https://raw.githubusercontent.com/step-security/maintained-actions-assets/main/assets/maintained-action-banner.png)](https://docs.stepsecurity.io/actions/stepsecurity-maintained-actions)
-
 # workflow-telemetry-action
 
-A GitHub Action to track and monitor the 
-- workflow runs, jobs and steps
-- resource metrics 
-- and process activities 
-of your GitHub Action workflow runs. 
-If the run is triggered via a Pull Request, it will create a comment on the connected PR with the results 
-and/or publishes the results to the job summary. 
+A GitHub Action that tracks a job's:
 
-The action traces the jobs' step executions and shows them in trace chart,
+- steps (as a trace chart)
+- resource metrics: CPU, memory, network I/O, disk I/O and disk usage
+- process executions (Ubuntu runners only)
 
-And collects the following metrics:
-- CPU Load (user and system) in percentage
-- Memory usage (used and free) in MB
-- Network I/O (read and write) in MB
-- Disk I/O (read and write) in MB
+It writes the results to the job summary and, for pull request runs, can also post them as a PR comment.
 
-And traces the process executions (only supported on `Ubuntu`) 
+All charts are [Mermaid](https://mermaid.js.org/) diagrams that GitHub draws itself. The action sends nothing to third-party services and needs no subscription, so it works in private repositories.
 
-as trace chart with the following information:
-- Name
-- Start time
-- Duration (in ms)
-- Finish time
-- Exit status as success or fail (highlighted as red)
+Collected metrics:
 
-and as trace table with the following information:
-- Name
-- Id
-- Parent id
-- User id
-- Start time
-- Duration (in ms)
-- Exit code
-- File name
-- Arguments
+- CPU load (user and system), in percent
+- Memory usage (used and free), in MB
+- Network I/O (read and write), in MB per sample
+- Disk I/O (read and write), in MB per sample
+- Disk usage (used and free), in MB
 
-### Example Output
+Each metric chart is a Mermaid `xychart-beta` line chart. Each series is reduced to at most 100 points by averaging consecutive samples, which keeps long jobs within Mermaid's size limits. The x-axis shows the time since the first sample, in seconds or minutes.
 
-An example output of a simple workflow run will look like this.
+The process trace needs the bundled eBPF tracer to load on the runner's kernel. The bundled tracer (a prebuilt 2022 binary) does not load on current GitHub-hosted runners: on both `ubuntu-24.04` and `ubuntu-latest` (Ubuntu 26.04, kernel 7.0) it fails with `libbpf: failed to find valid kernel BTF`. The report then shows a short note instead of the chart, and the metric charts and step trace are unaffected. Restoring the process trace needs the tracer rebuilt against a current libbpf.
+
+The process trace shows each process's name, start time, duration, finish time and exit status (failures in red). The optional process trace table also lists the id, parent id, user id, exit code, file name and arguments.
+
+### Example output
 
 ![Step Trace Example](/images/step-trace-example.png)
 
-![Metrics Example](/images/metrics-example.png)
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#e41a1c,#ff7f00"}}}}%%
+xychart-beta
+  title "CPU Load (%)"
+  x-axis "Time (s)" 0 --> 90
+  y-axis "Load (%)" 0 --> 100
+  line [4, 6, 98, 99, 97, 98, 99, 12, 5, 4]
+  line [1, 2, 1, 1, 2, 1, 1, 3, 1, 1]
+```
+
+Legend: User (red), System (orange)
 
 ![Process Trace Example](/images/proc-trace-example.png)
 
 ## Usage
 
-To use the action, add the following step before the steps you want to track.
+Add the step before the steps you want to track:
 
 ```yaml
 permissions:
-  pull-requests: write
+  actions: read          # needed to find the current job
+  contents: read
+  # pull-requests: write # only if comment_on_pr is true
 jobs:
-  workflow-telemetry-action:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Collect Workflow Telemetry
-        uses: step-security/workflow-telemetry-action@v2
+        uses: plumery/workflow-telemetry-action@v1
+        with:
+          comment_on_pr: false
 ```
 
-## Configuration
+The `@v1` tag exists only after a maintainer creates it. Until then, pin a branch or a commit SHA.
 
-| Option                       | Requirement       | Description
-|------------------------------| ---               | ---
-| `github_token`               | Optional          | An alternative GitHub token, other than the default provided by GitHub Actions runner.
-| `metric_frequency`           | Optional          | Metric collection frequency in seconds. Must be a number. Defaults to `5`.
-| `proc_trace_min_duration`    | Optional          | Puts minimum limit for process execution duration to be traced. Must be a number. Defaults to `-1` which means process duration filtering is not applied.
-| `proc_trace_sys_enable`      | Optional          | Enables tracing default system processes (`aws`, `cat`, `sed`, ...). Defaults to `false`.
-| `proc_trace_chart_show`      | Optional          | Enables showing traced processes in trace chart. Defaults to `true`.
-| `proc_trace_chart_max_count` | Optional          | Maximum number of processes to be shown in trace chart (applicable if `proc_trace_chart_show` input is `true`). Must be a number. Defaults to `100`.
-| `proc_trace_table_show`      | Optional          | Enables showing traced processes in trace table. Defaults to `true`.
-| `comment_on_pr`              | Optional          | Set to `true` to publish the results as comment to the PR (applicable if workflow run is triggered by PR). Defaults to `true`. <br/> Requires `pull-requests: write` permission
-| `job_summary`                | Optional          | Set to `true` to publish the results as part of the [job summary page](https://github.blog/2022-05-09-supercharging-github-actions-with-job-summaries/) of the workflow run. Defaults to `true`.
-| `theme`                      | Optional          | Set to `dark` to generate charts compatible with Github **dark** mode. Defaults to `light`.
+## Inputs
+
+| Input                        | Default | Description
+|------------------------------|---------|---
+| `github_token`               | `${{ github.token }}` | Token used to read the current job's steps (and to comment on the PR).
+| `metric_frequency`           | `5`     | Metric collection interval in seconds.
+| `proc_trace_min_duration`    | `-1`    | Only trace processes that ran at least this many milliseconds. `-1` disables the filter.
+| `proc_trace_sys_enable`      | `false` | Also trace common system processes (`aws`, `cat`, `sed`, ...).
+| `proc_trace_chart_show`      | `true`  | Show traced processes in the process trace chart.
+| `proc_trace_chart_max_count` | `100`   | Maximum number of processes in the process trace chart.
+| `proc_trace_table_show`      | `false` | Show the process trace table with full command lines. Warning: GitHub does not mask secrets passed as process arguments.
+| `comment_on_pr`              | `true`  | Post the results as a PR comment when the run is triggered by a pull request. Needs `pull-requests: write`.
+| `job_summary`                | `true`  | Write the results to the [job summary](https://github.blog/2022-05-09-supercharging-github-actions-with-job-summaries/).
+| `save_charts`                | `true`  | Include the CPU, memory, network and disk charts. Set to `false` to show only the step and process traces.
+| `theme`                      | `light` | Deprecated and has no effect. GitHub draws Mermaid charts in the viewer's light or dark theme.
+
+The action has no outputs.
+
+## Development
+
+```sh
+npm ci
+npm run all   # format check, lint, compile, test, bundle into dist/
+```
+
+Actions run from `dist/`, so commit the rebuilt `dist/` with every source change.
+
+## Notice
+
+This project is derived from [catchpoint/workflow-telemetry-action](https://github.com/catchpoint/workflow-telemetry-action) (formerly `runforesight/workflow-telemetry-action`), by way of the [step-security/workflow-telemetry-action](https://github.com/step-security/workflow-telemetry-action) fork. It is distributed under the Apache License 2.0; see [LICENSE](LICENSE).
+
+Changes from the step-security version:
+
+- Removed the StepSecurity subscription check (`validateSubscription`), which sent the repository name to `agent.api.stepsecurity.io` and failed runs in private repositories.
+- Replaced the chart images rendered by `api.globadge.com` with Mermaid `xychart-beta` line charts in the job summary. Metric data no longer leaves GitHub.
+- Added disk usage to the charts, and limited each chart to about 100 points per series.
+- `save_charts` now turns the Mermaid metric charts on or off. `theme` no longer has any effect.
+- The process tracer now also starts on Ubuntu releases newer than 22.04, using the Ubuntu 22 tracer build. When it records nothing (for example because the bundled eBPF tracer cannot load on the runner's kernel), the report says so and the tracer's error output goes to the action log.
+- Removed the StepSecurity release, audit, cherry-pick, review and scorecard workflows, and the `harden-runner` steps.
+- Added unit tests for the chart rendering and a self-test workflow that runs the action under load.

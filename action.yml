@@ -1,6 +1,6 @@
 name: "Workflow Telemetry"
-description: "Workflow Telemetry"
-author: 'step-security'
+description: "Collects runner CPU, memory, disk and network metrics and process traces, and charts them in the job summary."
+author: 'plumery'
 inputs:
   github_token:
     description: "GitHub API Access Token"
@@ -39,11 +39,11 @@ inputs:
     default: "true"
     required: false
   theme:
-    description: "Set to `dark` to generate charts compatible with Github dark mode. Defaults to 'light'."
+    description: "Deprecated, no effect. GitHub draws the Mermaid charts in the viewer's light or dark theme. Kept so existing workflows don't warn."
     default: "light"
     required: false
   save_charts:
-    description: "Set to `false` to skip sending metric data to api.globadge.com for chart image generation. Defaults to 'true'."
+    description: "Set to `false` to leave the CPU, memory, network and disk charts out of the report. Charts are Mermaid diagrams drawn by GitHub; no data leaves GitHub. Defaults to 'true'."
     default: "true"
     required: false
 
